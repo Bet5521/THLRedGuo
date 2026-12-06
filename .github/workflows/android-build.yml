@@ -125,3 +125,15 @@ jobs:
           path: dist/android/*
           if-no-files-found: error
           retention-days: 14
+      - name: 发布 APK 到 GitHub Release
+        if: success()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="android-fork-${GITHUB_RUN_NUMBER}"
+          gh release create "$tag" dist/android/*.apk \
+            --target "$GITHUB_SHA" \
+            --title "Android 构建 #${GITHUB_RUN_NUMBER} (fork)" \
+            --notes "Actions 自动构建；fork 未配置签名 Secret，内置源签名占位符未替换，仅供编译验证，在线播放需自行注入配置。"
