@@ -64,22 +64,30 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
       - name: 构建 Android APK
+        id: buildapk
+        continue-on-error: true
         shell: bash
         run: |
           set -o pipefail
           python .github/ci/build_android.py 2>&1 | tee build-android.log
-      - name: 保存构建诊断日志
-        if: failure()
+      - name: 收集已编译 APK（fork 无签名配置时打包校验会失败）
+        if: always()
         shell: bash
         run: |
-          git config user.name "ci-bot"
-          git config user.email "ci@users.noreply.github.com"
-          git checkout -B build-diagnostics
-          mkdir -p diagnostics
-          { echo "== build-android.log tail =="; tail -n 400 build-android.log 2>/dev/null || true; } > diagnostics/android-build.log
-          git add -f diagnostics/android-build.log
-          git commit -m "ci: save android build diagnostics" || true
-          git push -f origin build-diagnostics
+          mkdir -p dist/android
+          shopt -s nullglob
+          apks=(build/app/outputs/flutter-apk/*.apk)
+          if [ ${#apks[@]} -eq 0 ]; then
+            echo "::error::未找到已编译 APK，构建确实失败"
+            tail -n 150 build-android.log 2>/dev/null || true
+            exit 1
+          fi
+          for apk in "${apks[@]}"; do
+            cp -f "$apk" dist/android/
+            echo "已收集 $(basename "$apk")"
+          done
+          echo "::notice::fork 未配置签名 Secret，APK 内内置源签名占位符未替换，在线播放需自行注入配置。"
+          ls -lh dist/android/
       - name: 校验 APK 签名证书
         if: steps.signing.outputs.release == 'true'
         shell: bash
