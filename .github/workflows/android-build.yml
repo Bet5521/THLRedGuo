@@ -1,0 +1,99 @@
+name: Android Only Build (Fork)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-only-build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TZ: 'Asia/Shanghai'
+
+jobs:
+  android:
+    name: Android 平台自动化打包
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 注入官方 JS 固定签名配置
+        if: github.event_name != 'pull_request'
+        env:
+          HONGGUO_SIGNING_CONFIG: ${{ secrets.HONGGUO_SIGNING_CONFIG }}
+        run: python .github/ci/prepare_official_source.py
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: 安装 Android SDK 与 NDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platforms;android-35 ndk;28.2.13676358"
+          accept-android-sdk-licenses: true
+      - name: 配置 Android 发布签名
+        id: signing
+        run: |
+          python .github/ci/configure_signing.py
+          if [ -f android/key.properties ]; then
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::未配置发布签名 Secrets，本次 APK 使用 debug 签名，仅供测试。"
+          fi
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      - name: 构建 Android APK
+        run: python .github/ci/build_android.py
+      - name: 校验 APK 签名证书
+        if: steps.signing.outputs.release == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected='${{ vars.ANDROID_CERT_SHA256 }}'
+          if [ -z "$expected" ]; then
+            echo "未设置仓库变量 ANDROID_CERT_SHA256，跳过证书指纹比对。" >&2
+            exit 0
+          fi
+          apksigner=$(find "${ANDROID_HOME}/build-tools" -name apksigner -type f 2>/dev/null | sort | tail -n1 || true)
+          if [ -z "$apksigner" ]; then
+            sdkmanager 'build-tools;35.0.0' >/dev/null
+            apksigner=$(find "${ANDROID_HOME}/build-tools" -name apksigner -type f | sort | tail -n1)
+          fi
+          echo "apksigner：$apksigner"
+          "$apksigner" --version || true
+          for apk in dist/android/*.apk; do
+            echo "== $(basename "$apk")"
+            output=$("$apksigner" verify --print-certs "$apk" 2>&1 || true)
+            printf '%s\n' "$output"
+            clean_output=$(printf '%s' "$output" | tr -d ':' | tr '[:upper:]' '[:lower:]')
+            if [[ "$clean_output" != *"$expected"* ]]; then
+              echo "签名证书与发布证书不一致，已终止。" >&2
+              exit 1
+            fi
+          done
+      - name: 清理临时签名凭证
+        if: always()
+        run: python .github/ci/configure_signing.py --clean
+      - name: 上传 Android 安装包
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-packages
+          path: dist/android/*
+          if-no-files-found: error
+          retention-days: 14
