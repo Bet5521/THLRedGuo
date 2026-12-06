@@ -47,6 +47,17 @@
 - [清单 JSON Schema](docs/source_manifest.schema.json) · [清单样例](docs/examples/source_manifest.example.json)
 - [清单校验器](tools/verify_source_manifest.py) · [校验器测试](tools/test_verify_source_manifest.py)
 
+### 🤖 Android 正式签名构建（GitHub Actions）
+
+本 Fork 提供独立工作流 `.github/workflows/android-build.yml`，可产出**正式签名、内置源完整可用**的 APK：
+
+- **源签名配置**：构建时由境外 Actions runner 从上游官方公开 Release 的 APK 中提取真实 `id` / `material`（`assets/flutter_assets/assets/sources/hongguo.js` 内的 `builtInConfiguration`），注入到内置源后再编译。因此在线播放/账号等功能不需要手工注入配置。
+- **APK 签名**：使用仓库预置的 Android 发布签名（keystore + key.properties），构建后通过 `apksigner verify --print-certs` 校验，非 debug 包。
+- **触发方式**：推送 `main` 或在 Actions 页手动运行 `Android Only Build (Fork)`。
+- **产物**：构建成功后自动发布到 Releases，tag 形如 `android-fork-<构建号>`，含 arm64-v8a / armeabi-v7a / x86_64 三种 ABI 的 APK。
+
+> 说明：源签名配置仅从**上游公开发布的 APK** 中提取并复用，不在仓库内明文存储；Android 签名材料为本 Fork 自持的发布密钥。若后续上游更换签名配置，重新触发构建即可自动跟随。
+
 ---
 
 ## 📲 公测与交流
