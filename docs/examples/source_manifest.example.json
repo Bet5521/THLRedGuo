@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "hongguo",
+  "name": "官方免费短剧（独立接口示例）",
+  "version": "1.1.0-dev.24",
+  "url": "https://example.com/thl-redguo/sources/hongguo.js",
+  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "updatedAt": "2026-12-06T00:00:00Z",
+  "minAppVersion": "1.0.0",
+  "features": [
+    "search",
+    "suggestions",
+    "rankingBoards",
+    "rankings",
+    "recommendations",
+    "categories",
+    "danmaku",
+    "seriesSeasons",
+    "feed"
+  ],
+  "changelog": [
+    "示例清单：请将 url / sha256 替换为真实托管地址与哈希",
+    "每次更新脚本时递增 version，避免重启后被 APP 内置源覆盖"
+  ],
+  "notes": "该文件仅为格式示例，sha256 为占位值，不能直接使用。"
+}

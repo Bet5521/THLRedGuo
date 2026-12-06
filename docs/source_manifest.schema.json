@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Bet5521/THLRedGuo/blob/main/docs/source_manifest.schema.json",
+  "title": "THLRedLook remote source manifest",
+  "description": "独立于 APP 发布的数据源接口清单：描述脚本地址、版本、哈希与变更内容。",
+  "type": "object",
+  "required": ["schemaVersion", "id", "name", "version", "url", "sha256", "updatedAt"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "description": "清单格式版本，当前固定为 1",
+      "type": "integer",
+      "const": 1
+    },
+    "id": {
+      "description": "数据源唯一标识，必须与脚本 meta.id 一致",
+      "type": "string",
+      "pattern": "^[a-z0-9_]{1,64}$"
+    },
+    "name": {
+      "description": "展示名称",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "version": {
+      "description": "语义化版本，允许 x.y.z-dev.N 形式；官方源需高于内置版本才不会被覆盖",
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?$"
+    },
+    "url": {
+      "description": "脚本直链，必须为 http(s) 且路径以 .js 结尾",
+      "type": "string",
+      "pattern": "^https?://[^/?#]+/[^?#]*\\.js(?:\\?[^#]*)?(?:#.*)?$"
+    },
+    "sha256": {
+      "description": "脚本文件字节的 SHA-256（64 位小写十六进制）",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "updatedAt": {
+      "description": "清单更新时间，ISO 8601",
+      "type": "string",
+      "format": "date-time"
+    },
+    "minAppVersion": {
+      "description": "所需最低 APP 版本",
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+.*$"
+    },
+    "features": {
+      "description": "脚本声明的能力，建议与 meta.features 一致",
+      "type": "array",
+      "items": { "type": "string" },
+      "uniqueItems": true
+    },
+    "changelog": {
+      "description": "相对上一版本的变更说明",
+      "type": "array",
+      "items": { "type": "string" },
+      "maxItems": 30
+    },
+    "notes": {
+      "description": "其他说明",
+      "type": "string",
+      "maxLength": 2000
+    }
+  }
+}

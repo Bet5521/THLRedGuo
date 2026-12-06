@@ -3,11 +3,13 @@
 <p align="left">
   <a href="https://github.com/never88gone/THLRedGuo/stargazers"><img src="https://img.shields.io/github/stars/never88gone/THLRedGuo?style=flat-square&logo=github&color=e02424" alt="GitHub Stars" /></a>
   <a href="https://github.com/never88gone/THLRedGuo/network/members"><img src="https://img.shields.io/github/forks/never88gone/THLRedGuo?style=flat-square&logo=github" alt="GitHub Forks" /></a>
-  <img src="https://img.shields.io/badge/Platform-Android%20%7C%20iOS%20%7C%20tvOS%20%7C%20HarmonyOS%20%7C%20Windows%20%7C%20macOS-blue?style=flat-square" alt="Supported Platforms" />
+  <img src="https://img.shields.io/badge/Platform-Android%20%7C%20iOS%20%7C%20iPadOS%20%7C%20tvOS%20%7C%20HarmonyOS%20%7C%20Windows%20%7C%20macOS-blue?style=flat-square" alt="Supported Platforms" />
   <a href="https://flutter.dev"><img src="https://img.shields.io/badge/Flutter-3.44+-02569B?style=flat-square&logo=flutter&logoColor=white" alt="Flutter SDK" /></a>
   <a href="https://testflight.apple.com/join/rkvvdp7J"><img src="https://img.shields.io/badge/TestFlight-Public%20Beta-black?style=flat-square&logo=apple" alt="Apple TestFlight" /></a>
   <a href="https://t.me/tanghulutvos"><img src="https://img.shields.io/badge/Telegram-Group-26A5E4?style=flat-square&logo=telegram&logoColor=white" alt="Telegram Group" /></a>
 </p>
+
+> **Fork 说明**：本仓库（`Bet5521/THLRedGuo`）同步自 [`never88gone/THLRedGuo`](https://github.com/never88gone/THLRedGuo)，增量内容为「平台支持结论 + 独立接口化方案与校验工具」。上游功能代码（`lib/` / `assets/sources/` / `tvos/` / `harmonyos/`）保持原样，未做修改。
 
 ## 项目定位
 
@@ -16,6 +18,34 @@
 **糖葫芦Haw**（`THLRedLook`）是一款基于 **Flutter + Apple tvOS 原生 + HarmonyOS NEXT 原生** 打造的全平台独立短剧聚合播放器。应用无需注册或登录，网络请求与规则解析由端侧独立 JS 引擎驱动，媒体硬件解码与解密均在设备本地完成，无需中转服务器。
 
 内置官方标准短剧源 `assets/sources/hongguo.js`。数据源脚本与应用源码持续同步维护更新，所有网络请求与解析在端侧直接驱动。
+
+---
+
+## 🧭 本 Fork 增量：iPad / 安卓支持结论 与 独立接口方案
+
+### 结论速览
+
+| 问题 | 结论 |
+| :--- | :--- |
+| 支持 **iPad** 吗？ | ✅ 支持。iOS/iPadOS 是正式 Flutter 交付目标；TestFlight 明确标注 iOS/iPadOS/tvOS；`ios/Runner/Info.plist` 为 iPad 单独声明四向旋转；支持原生画中画、后台续播、iCloud 进度同步与 AirPlay 投屏。 |
+| 支持 **安卓手机** 吗？ | ✅ 支持。Flutter + NDK 输出 APK/AAB，覆盖手机/折叠屏/Android TV；`minSdk = flutter.minSdkVersion`，Android 7.1 安装问题已修复（Issue #2）。老款 Android TV 的硬解卡顿仍有已知短板。 |
+| 能改成**独立接口**、避免频繁更新 APP 吗？ | ⚠️ **核心接口可以，全功能不行**。项目本就把 `home/category/search/detail/play` 放在端侧 JS 插件里，可通过 HTTP(S) URL 远程导入，源变更无需重新发版；但账号登录/追剧同步/弹幕/榜单/推荐流被 SHA-256 绑定到安装包内置脚本，远程换源后会失效。 |
+
+### 怎么用「独立接口」免发版更新
+
+1. 把接口脚本托管到稳定的 HTTPS 地址，URL 必须以 `.js` 结尾；
+2. 维护一份 `manifest.json`，记录脚本地址、`version`、`sha256` 与变更日志；
+3. 在 APP 内「设置 → JS 数据源插件管理 → 网络订阅导入」输入脚本 URL，导入并启用；
+4. 源更新时只改脚本 + 清单，**递增 `meta.version`**（否则官方源 `hongguo` 重启后会被包内版本覆盖）；
+5. 用 `tools/verify_source_manifest.py` 校验版本、哈希、元数据与文件名规则。
+
+> 注意：步骤 3 仍需用户手动导入一次。若要做到 APP 自动检查更新，需要改造客户端信任模型（签名清单 + 公钥校验），属于高风险变更，本 Fork 仅提供方案分析，未实施。
+
+📖 完整证据、平台差异、风险边界与方案对比见：
+- [平台支持与独立接口可行性分析](docs/PLATFORM_AND_API_ANALYSIS.md)
+- [独立接口托管与导入指南](docs/INDEPENDENT_API_GUIDE.md)
+- [清单 JSON Schema](docs/source_manifest.schema.json) · [清单样例](docs/examples/source_manifest.example.json)
+- [清单校验器](tools/verify_source_manifest.py) · [校验器测试](tools/test_verify_source_manifest.py)
 
 ---
 
