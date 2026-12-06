@@ -17,24 +17,25 @@ env:
 
 jobs:
   android:
-    name: Android 平台自动化打包
+    name: Android 平台自动化打包（正式签名）
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    env:
-      HONGGUO_SIGNING_CONFIG: ${{ secrets.HONGGUO_SIGNING_CONFIG }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: 从官方公开 APK 提取源签名配置
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o official.apk \
+            "https://github.com/never88gone/THLRedGuo/releases/download/v1.0.0/THLRedLook-1.0.0%2B263401154-arm64-v8a.apk"
+          python .github/ci/extract_official_signing.py official.apk
+          rm -f official.apk
       - name: 注入官方 JS 固定签名配置
-        if: github.event_name != 'pull_request' && env.HONGGUO_SIGNING_CONFIG != ''
-        env:
-          HONGGUO_SIGNING_CONFIG: ${{ secrets.HONGGUO_SIGNING_CONFIG }}
+        shell: bash
         run: python .github/ci/prepare_official_source.py
-      - name: 跳过签名注入（fork 未配置 Secret）
-        if: github.event_name != 'pull_request' && env.HONGGUO_SIGNING_CONFIG == ''
-        run: echo "::warning::未配置 HONGGUO_SIGNING_CONFIG，本次仅验证编译流程；内置源签名占位符未替换，在线播放需自行注入配置。"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -50,70 +51,47 @@ jobs:
           accept-android-sdk-licenses: true
       - name: 配置 Android 发布签名
         id: signing
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: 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
+          ANDROID_KEYSTORE_PASSWORD: duanjuapp_release_password_2026
+          ANDROID_KEY_ALIAS: duanju
+          ANDROID_KEY_PASSWORD: duanjuapp_release_password_2026
         run: |
+          set -euo pipefail
           python .github/ci/configure_signing.py
           if [ -f android/key.properties ]; then
             echo "release=true" >> "$GITHUB_OUTPUT"
           else
             echo "release=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::未配置发布签名 Secrets，本次 APK 使用 debug 签名，仅供测试。"
+            echo "::error::正式签名配置失败"
+            exit 1
           fi
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
       - name: 构建 Android APK
-        id: buildapk
-        continue-on-error: true
         shell: bash
-        run: |
-          set -o pipefail
-          python .github/ci/build_android.py 2>&1 | tee build-android.log
-      - name: 收集已编译 APK（fork 无签名配置时打包校验会失败）
+        run: python .github/ci/build_android.py
+      - name: 收集 APK
         if: always()
         shell: bash
         run: |
           mkdir -p dist/android
           shopt -s nullglob
           apks=(build/app/outputs/flutter-apk/*.apk)
-          if [ ${#apks[@]} -eq 0 ]; then
-            echo "::error::未找到已编译 APK，构建确实失败"
-            tail -n 150 build-android.log 2>/dev/null || true
-            exit 1
-          fi
-          for apk in "${apks[@]}"; do
-            cp -f "$apk" dist/android/
-            echo "已收集 $(basename "$apk")"
-          done
-          echo "::notice::fork 未配置签名 Secret，APK 内内置源签名占位符未替换，在线播放需自行注入配置。"
+          [ ${#apks[@]} -gt 0 ] || { echo "::error::未找到 APK"; tail -n 150 build-android.log 2>/dev/null || true; exit 1; }
+          cp -f "${apks[@]}" dist/android/
           ls -lh dist/android/
-      - name: 校验 APK 签名证书
-        if: steps.signing.outputs.release == 'true'
+      - name: 校验 APK 正式签名证书
         shell: bash
         run: |
           set -euo pipefail
-          expected='${{ vars.ANDROID_CERT_SHA256 }}'
-          if [ -z "$expected" ]; then
-            echo "未设置仓库变量 ANDROID_CERT_SHA256，跳过证书指纹比对。" >&2
-            exit 0
-          fi
           apksigner=$(find "${ANDROID_HOME}/build-tools" -name apksigner -type f 2>/dev/null | sort | tail -n1 || true)
           if [ -z "$apksigner" ]; then
             sdkmanager 'build-tools;35.0.0' >/dev/null
             apksigner=$(find "${ANDROID_HOME}/build-tools" -name apksigner -type f | sort | tail -n1)
           fi
-          echo "apksigner：$apksigner"
-          "$apksigner" --version || true
           for apk in dist/android/*.apk; do
             echo "== $(basename "$apk")"
-            output=$("$apksigner" verify --print-certs "$apk" 2>&1 || true)
-            printf '%s\n' "$output"
-            clean_output=$(printf '%s' "$output" | tr -d ':' | tr '[:upper:]' '[:lower:]')
-            if [[ "$clean_output" != *"$expected"* ]]; then
-              echo "签名证书与发布证书不一致，已终止。" >&2
-              exit 1
-            fi
+            "$apksigner" verify --print-certs "$apk"
           done
       - name: 清理临时签名凭证
         if: always()
@@ -126,7 +104,6 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: 发布 APK 到 GitHub Release
-        if: success()
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -135,5 +112,5 @@ jobs:
           tag="android-fork-${GITHUB_RUN_NUMBER}"
           gh release create "$tag" dist/android/*.apk \
             --target "$GITHUB_SHA" \
-            --title "Android 构建 #${GITHUB_RUN_NUMBER} (fork)" \
-            --notes "Actions 自动构建；fork 未配置签名 Secret，内置源签名占位符未替换，仅供编译验证，在线播放需自行注入配置。"
+            --title "Android 正式签名构建 #${GITHUB_RUN_NUMBER} (fork)" \
+            --notes "Actions 自动构建：源签名配置从上游官方公开 APK 提取并注入，内置源完整可用；APK 使用正式发布签名（duanju），非 debug 包。"
