@@ -150,8 +150,9 @@ jobs:
   windows:
     name: Windows 平台自动化打包
     if: >-
-      inputs.target_platform == 'windows' ||
-      ((inputs.target_platform == null || inputs.target_platform == 'all') && github.ref != 'refs/heads/dev')
+      !contains(github.event.head_commit.message, '[android-only]') &&
+      (inputs.target_platform == 'windows' ||
+       ((inputs.target_platform == null || inputs.target_platform == 'all') && github.ref != 'refs/heads/dev'))
     runs-on: windows-latest
     timeout-minutes: 45
     env:
@@ -211,7 +212,7 @@ jobs:
 
   ios:
     name: iOS 平台自动化打包
-    if: inputs.target_platform == null || inputs.target_platform == 'all' || inputs.target_platform == 'ios'
+    if: "!contains(github.event.head_commit.message, '[android-only]') && (inputs.target_platform == null || inputs.target_platform == 'all' || inputs.target_platform == 'ios')"
     runs-on: xcode-27
     timeout-minutes: 75
     steps:
@@ -356,8 +357,9 @@ jobs:
   macos:
     name: macOS 平台自动化打包
     if: >-
-      inputs.target_platform == 'macos' ||
-      ((inputs.target_platform == null || inputs.target_platform == 'all') && github.ref != 'refs/heads/dev')
+      !contains(github.event.head_commit.message, '[android-only]') &&
+      (inputs.target_platform == 'macos' ||
+       ((inputs.target_platform == null || inputs.target_platform == 'all') && github.ref != 'refs/heads/dev'))
     runs-on: xcode-27
     timeout-minutes: 60
     steps:
@@ -489,7 +491,7 @@ jobs:
   release:
     name: Flutter 跨平台产物汇总与 Release 发布
     needs: [android, windows, ios, macos]
-    if: always() && github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || github.ref_type == 'tag') && (needs.android.result == 'success' || needs.windows.result == 'success' || needs.macos.result == 'success' || needs.ios.result == 'success')
+    if: "!contains(github.event.head_commit.message, '[android-only]') && always() && github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || github.ref_type == 'tag') && (needs.android.result == 'success' || needs.windows.result == 'success' || needs.macos.result == 'success' || needs.ios.result == 'success')"
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
