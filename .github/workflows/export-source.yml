@@ -1,0 +1,72 @@
+name: Export Signed hongguo.js (Fork)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: export-signed-source-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  export:
+    name: 导出已注入签名的官方源脚本
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 从官方公开 APK 提取源签名配置
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o official.apk \
+            "https://github.com/never88gone/THLRedGuo/releases/download/v1.0.0/THLRedLook-1.0.0%2B263401154-arm64-v8a.apk"
+          python .github/ci/extract_official_signing.py official.apk
+          rm -f official.apk
+      - name: 注入签名配置
+        shell: bash
+        run: python .github/ci/prepare_official_source.py
+      - name: 校验导出结果
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import re, base64
+          from pathlib import Path
+          script = Path('assets/sources/hongguo.js').read_text(encoding='utf-8')
+          match = re.search(r'const builtInConfiguration=\{id:"([^"]+)",material:"([^"]+)"\};', script)
+          if not match:
+              raise SystemExit('签名配置声明缺失')
+          if match.group(1).startswith('__THL_') or match.group(2).startswith('__THL_'):
+              raise SystemExit('签名配置仍为占位符')
+          assert len(base64.b64decode(match.group(1))) == 9
+          assert len(base64.b64decode(match.group(2))) == 32
+          version = re.search(r'\bversion\s*:\s*["\']([^"\']+)["\']', script).group(1)
+          print('export ok: version=' + version + ' sha256=' + __import__('hashlib').sha256(script.encode()).hexdigest())
+          PY
+      - name: 上传到 Actions 产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: hongguo-signed-source
+          path: assets/sources/hongguo.js
+          if-no-files-found: error
+          retention-days: 30
+      - name: 推送到导出分支
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p export
+          cp assets/sources/hongguo.js export/hongguo.js
+          git config user.name "ci-bot"
+          git config user.email "ci@users.noreply.github.com"
+          git checkout -B exported-source
+          git add -f export/hongguo.js
+          git commit -m "ci: export signed hongguo.js" || true
+          git push -f origin exported-source
