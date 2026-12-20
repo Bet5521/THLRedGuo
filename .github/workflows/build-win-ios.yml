@@ -1,0 +1,211 @@
+name: Build Windows + iOS (Fork)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/build-win-ios.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: win-ios-build-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  TZ: 'Asia/Shanghai'
+
+jobs:
+  windows:
+    name: Windows 平台自动化打包
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      PYTHONUTF8: '1'
+      PYTHONIOENCODING: 'utf-8'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 从官方公开 APK 提取源签名配置
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o official.apk \
+            "https://github.com/never88gone/THLRedGuo/releases/download/v1.0.0/THLRedLook-1.0.0%2B263401154-arm64-v8a.apk"
+          python .github/ci/extract_official_signing.py official.apk
+          rm -f official.apk
+      - name: 注入官方 JS 固定签名配置
+        shell: bash
+        run: python .github/ci/prepare_official_source.py
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: 开启 Windows 桌面支持
+        run: flutter config --enable-windows-desktop
+      - name: 检查 Windows 构建环境
+        run: flutter doctor -v
+      - name: 构建 Windows 绿色免安装压缩包
+        shell: bash
+        run: python .github/ci/build_windows.py
+      - name: 校验 Windows 绿色压缩包结构
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem -Path dist/windows -Filter "THLRedLook-*-windows-x64.zip" | Select-Object -First 1
+          if (-not $zip) { throw "未找到 Windows 绿色压缩包" }
+          $stage = Join-Path $env:RUNNER_TEMP "win-portable-check"
+          if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
+          Expand-Archive -Path $zip.FullName -DestinationPath $stage -Force
+          $required = @(
+            "THLRedLook\THLRedLook.exe",
+            "THLRedLook\flutter_windows.dll",
+            "THLRedLook\libffmpegkit.dll",
+            "THLRedLook\libmpv-2.dll",
+            "THLRedLook\msvcp140.dll",
+            "THLRedLook\vcruntime140.dll",
+            "THLRedLook\vcruntime140_1.dll",
+            "THLRedLook\data\icudtl.dat",
+            "THLRedLook\data\app.so"
+          )
+          foreach ($item in $required) {
+            $full = Join-Path $stage $item
+            if (-not (Test-Path $full)) { throw "绿色压缩包缺少必需文件: $item" }
+          }
+          Remove-Item -Recurse -Force $stage
+      - name: 上传 Windows 绿色免安装压缩包
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-packages
+          path: dist/windows/*
+          if-no-files-found: error
+          retention-days: 30
+
+  ios:
+    name: iOS 平台自动化打包
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 检查 Xcode 与 iOS SDK 版本
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i iphoneos || true
+      - name: 从官方公开 APK 提取源签名配置
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o official.apk \
+            "https://github.com/never88gone/THLRedGuo/releases/download/v1.0.0/THLRedLook-1.0.0%2B263401154-arm64-v8a.apk"
+          python .github/ci/extract_official_signing.py official.apk
+          rm -f official.apk
+      - name: 注入官方 JS 固定签名配置
+        shell: bash
+        run: python .github/ci/prepare_official_source.py
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: 开启 iOS 支持
+        run: flutter config --enable-ios
+      - name: 配置 iOS 发布签名环境
+        id: signing
+        shell: bash
+        env:
+          CERT_BASE64: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 || vars.APPLE_CERTIFICATE_P12_BASE64 }}
+          CERT_PWD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD || vars.APPLE_CERTIFICATE_PASSWORD }}
+          PROFILE_BASE64: ${{ secrets.IOS_PROVISION_PROFILE_BASE64 || vars.IOS_PROVISION_PROFILE_BASE64 }}
+        run: |
+          CERT_LEN=${#CERT_BASE64}
+          PWD_LEN=${#CERT_PWD}
+          PROFILE_LEN=${#PROFILE_BASE64}
+          echo "==== 诊断 iOS 签名凭证配置 ===="
+          echo "  - APPLE_CERTIFICATE_P12_BASE64: $( [ $CERT_LEN -gt 0 ] && echo "已配置 ($CERT_LEN 字符)" || echo "未配置或为空" )"
+          echo "  - APPLE_CERTIFICATE_PASSWORD: $( [ $PWD_LEN -gt 0 ] && echo "已配置" || echo "未配置或为空" )"
+          echo "  - IOS_PROVISION_PROFILE_BASE64: $( [ $PROFILE_LEN -gt 0 ] && echo "已配置 ($PROFILE_LEN 字符)" || echo "未配置或为空" )"
+          echo "================================"
+          if [ -n "$CERT_BASE64" ] && [ -n "$CERT_PWD" ]; then
+            echo "has_signing=true" >> "$GITHUB_OUTPUT"
+            security create-keychain -p "ci_temporal_pwd" build.keychain
+            security default-keychain -s build.keychain
+            security unlock-keychain -p "ci_temporal_pwd" build.keychain
+            security set-keychain-settings -lut 21600 build.keychain
+            echo "$CERT_BASE64" | base64 --decode > cert.p12
+            security import cert.p12 -k build.keychain -P "$CERT_PWD" -T /usr/bin/codesign
+            security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "ci_temporal_pwd" build.keychain
+            rm -f cert.p12
+            if [ -n "$PROFILE_BASE64" ]; then
+              mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
+              echo "$PROFILE_BASE64" | base64 --decode > /tmp/profile.mobileprovision
+              UUID=$(security cms -D -i /tmp/profile.mobileprovision 2>/dev/null | grep -A1 '<key>UUID</key>' | grep '<string>' | sed -E 's/.*<string>(.*)<\/string>.*/\1/' || true)
+              if [ -n "$UUID" ]; then
+                cp /tmp/profile.mobileprovision ~/Library/MobileDevice/Provisioning\ Profiles/${UUID}.mobileprovision
+              fi
+              cp /tmp/profile.mobileprovision ~/Library/MobileDevice/Provisioning\ Profiles/ios_appstore.mobileprovision
+              rm -f /tmp/profile.mobileprovision
+            fi
+          else
+            echo "has_signing=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::未配置 iOS 签名证书，本次构建生成未签名 IPA（可用 AltStore/Sidestore 自签安装）。"
+          fi
+      - name: 构建 iOS 应用安装包
+        shell: bash
+        run: |
+          if [ "${{ steps.signing.outputs.has_signing }}" = "true" ] && [ -f ios/ExportOptions.plist ]; then
+            python .github/ci/build_ios.py --export-options ios/ExportOptions.plist
+          else
+            python .github/ci/build_ios.py
+          fi
+      - name: 上传 iOS 至 App Store Connect (TestFlight)
+        shell: bash
+        env:
+          HAS_SIGNING: ${{ steps.signing.outputs.has_signing }}
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID || vars.APP_STORE_CONNECT_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID || vars.APP_STORE_CONNECT_ISSUER_ID }}
+          PRIVATE_KEY_B64: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY || vars.APP_STORE_CONNECT_PRIVATE_KEY }}
+        run: |
+          if [ "$HAS_SIGNING" != "true" ]; then
+            echo "::warning::未配置签名证书，跳过 TestFlight 上传。"
+            exit 0
+          fi
+          if [ -z "$KEY_ID" ] || [ -z "$ISSUER_ID" ] || [ -z "$PRIVATE_KEY_B64" ]; then
+            echo "::warning::未配置 App Store Connect API 密钥，跳过 TestFlight 上传。"
+            exit 0
+          fi
+          mkdir -p ~/.appstoreconnect/private_keys
+          if [[ "$PRIVATE_KEY_B64" == *"BEGIN PRIVATE KEY"* ]]; then
+            echo "$PRIVATE_KEY_B64" > ~/.appstoreconnect/private_keys/AuthKey_${KEY_ID}.p8
+          else
+            echo "$PRIVATE_KEY_B64" | base64 --decode > ~/.appstoreconnect/private_keys/AuthKey_${KEY_ID}.p8
+          fi
+          chmod 600 ~/.appstoreconnect/private_keys/AuthKey_${KEY_ID}.p8
+          signed_ipa=$(find dist/ios -type f \( -name "*ios.ipa" -o -name "*signed.ipa" \) ! -name "*unsigned*" | head -n1)
+          if [ -n "$signed_ipa" ] && [ -f "$signed_ipa" ]; then
+            echo "正在上传签名 IPA 到 App Store Connect: $signed_ipa"
+            if xcrun altool --upload-app -f "$signed_ipa" -t ios --apiKey "$KEY_ID" --apiIssuer "$ISSUER_ID"; then
+              echo "iOS 版本已上传到 App Store Connect"
+            else
+              echo "::warning::TestFlight 上传失败（不影响已生成的 IPA，可自签安装）"
+            fi
+          else
+            echo "::warning::未发现签名 IPA，跳过上传。"
+          fi
+      - name: 清理 iOS 钥匙串与临时凭证
+        if: always()
+        shell: bash
+        run: |
+          security delete-keychain build.keychain 2>/dev/null || true
+          rm -rf ~/.appstoreconnect
+      - name: 上传 iOS 安装包
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-packages
+          path: dist/ios/*
+          if-no-files-found: error
+          retention-days: 30
