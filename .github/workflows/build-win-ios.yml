@@ -30,27 +30,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: 从官方公开 APK 提取源签名配置
+      - name: 注入官方源签名配置（仓库内置）
         shell: bash
         run: |
-          set -euo pipefail
-          python - <<'PY'
-          import json, urllib.request
-          from pathlib import Path
-          req = urllib.request.Request(
-              'https://api.github.com/repos/never88gone/THLRedGuo/releases/latest',
-              headers={'User-Agent': 'thl-build', 'Accept': 'application/vnd.github+json'})
-          with urllib.request.urlopen(req, timeout=20) as response:
-              release = json.load(response)
-          assets = [a for a in release.get('assets', []) if a['name'].endswith('-arm64-v8a.apk')]
-          if not assets:
-              raise SystemExit('未找到官方 arm64-v8a APK 资产')
-          Path('official_apk_url.txt').write_text(assets[0]['browser_download_url'], encoding='ascii')
-          print('官方 APK:', assets[0]['name'])
-          PY
-          curl -fsSL --retry 3 -o official.apk "$(cat official_apk_url.txt)"
-          python .github/ci/extract_official_signing.py official.apk
-          rm -f official.apk official_apk_url.txt
+          echo "HONGGUO_SIGNING_CONFIG<<__THL_SIGNING_JSON__" >> "$GITHUB_ENV"
+          cat .github/ci/official_signing_config.json >> "$GITHUB_ENV"
+          echo "__THL_SIGNING_JSON__" >> "$GITHUB_ENV"
       - name: 注入官方 JS 固定签名配置
         shell: bash
         run: python .github/ci/prepare_official_source.py
@@ -110,27 +95,12 @@ jobs:
         run: |
           xcodebuild -version
           xcodebuild -showsdks | grep -i iphoneos || true
-      - name: 从官方公开 APK 提取源签名配置
+      - name: 注入官方源签名配置（仓库内置）
         shell: bash
         run: |
-          set -euo pipefail
-          python - <<'PY'
-          import json, urllib.request
-          from pathlib import Path
-          req = urllib.request.Request(
-              'https://api.github.com/repos/never88gone/THLRedGuo/releases/latest',
-              headers={'User-Agent': 'thl-build', 'Accept': 'application/vnd.github+json'})
-          with urllib.request.urlopen(req, timeout=20) as response:
-              release = json.load(response)
-          assets = [a for a in release.get('assets', []) if a['name'].endswith('-arm64-v8a.apk')]
-          if not assets:
-              raise SystemExit('未找到官方 arm64-v8a APK 资产')
-          Path('official_apk_url.txt').write_text(assets[0]['browser_download_url'], encoding='ascii')
-          print('官方 APK:', assets[0]['name'])
-          PY
-          curl -fsSL --retry 3 -o official.apk "$(cat official_apk_url.txt)"
-          python .github/ci/extract_official_signing.py official.apk
-          rm -f official.apk official_apk_url.txt
+          echo "HONGGUO_SIGNING_CONFIG<<__THL_SIGNING_JSON__" >> "$GITHUB_ENV"
+          cat .github/ci/official_signing_config.json >> "$GITHUB_ENV"
+          echo "__THL_SIGNING_JSON__" >> "$GITHUB_ENV"
       - name: 注入官方 JS 固定签名配置
         shell: bash
         run: python .github/ci/prepare_official_source.py
