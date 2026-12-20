@@ -205,3 +205,33 @@ jobs:
           path: dist/ios/*
           if-no-files-found: error
           retention-days: 30
+
+  release:
+    name: 发布 Windows + iOS 安装包到 Release
+    needs: [windows, ios]
+    runs-on: ubuntu-latest
+    if: success()
+    steps:
+      - name: 下载 Windows 与 iOS 构建产物
+        uses: actions/download-artifact@v4
+        with:
+          path: release-artifacts
+      - name: 列出待发布文件
+        shell: bash
+        run: find release-artifacts -type f -printf '%p (%s bytes)\n'
+      - name: 创建 Release 并上传安装包
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: win-ios-${{ github.run_number }}-${{ github.run_attempt }}
+          name: Windows + iOS 构建 #${{ github.run_number }}
+          prerelease: true
+          body: |
+            自动发布，来自 Actions 运行 https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+            - Windows：绿色免安装 ZIP（解压即用）
+            - iOS：未签名 IPA，需 Sidestore / AltStore 自签安装，每 7 天刷新；如配置了 Apple 证书则为签名 IPA
+
+            安装说明：docs/ios-26-install-guide.md
+          files: |
+            release-artifacts/windows-packages/*
+            release-artifacts/ios-packages/*
