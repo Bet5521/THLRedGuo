@@ -84,8 +84,7 @@ jobs:
           python-version: '3.12'
       - name: 获取并校验官方数据源
         id: source
-        env:
-            run: python .github/ci/fetch_official_source.py verify
+        run: python .github/ci/fetch_official_source.py verify
       - name: 检查模板与打包逻辑
         run: |
           python .github/ci/fetch_official_source.py verify
@@ -117,8 +116,7 @@ jobs:
           python-version: '3.12'
       - name: 获取并校验官方数据源
         id: source
-        env:
-            run: python .github/ci/fetch_official_source.py verify
+        run: python .github/ci/fetch_official_source.py verify
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -149,7 +147,6 @@ jobs:
           ANDROID_KEY_ALIAS: duanju
           ANDROID_KEY_PASSWORD: duanjuapp_release_password_2026
       - name: 构建 Android APK
-        env:
         run: python .github/ci/build_android.py
       - name: 阻止发布含签名参数的数据源
         run: python .github/ci/check_release_source.py android
@@ -223,8 +220,7 @@ jobs:
           python-version: '3.12'
       - name: 获取并校验官方数据源
         id: source
-        env:
-            run: python .github/ci/fetch_official_source.py verify
+        run: python .github/ci/fetch_official_source.py verify
       - name: 确保 Windows 具备 unzip 解压工具
         shell: pwsh
         run: |
@@ -243,7 +239,6 @@ jobs:
       - name: 检查 Windows 构建环境
         run: flutter doctor -v
       - name: 构建 Windows 绿色免安装压缩包
-        env:
         run: python .github/ci/build_windows.py
       - name: 校验 Windows 绿色压缩包结构
         shell: pwsh
@@ -310,8 +305,7 @@ jobs:
           python-version: '3.12'
       - name: 获取并校验官方数据源
         id: source
-        env:
-            run: python .github/ci/fetch_official_source.py verify
+        run: python .github/ci/fetch_official_source.py verify
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -362,7 +356,6 @@ jobs:
             echo "::notice::未配置 iOS 签名证书 Secrets，本次构建仅生成未签名发布包。"
           fi
       - name: 构建 iOS 应用安装包
-        env:
         run: |
           if [ "${{ steps.signing.outputs.has_signing }}" = "true" ] && [ -f ios/ExportOptions.plist ]; then
             python .github/ci/build_ios.py --export-options ios/ExportOptions.plist
@@ -478,8 +471,7 @@ jobs:
           python-version: '3.12'
       - name: 获取并校验官方数据源
         id: source
-        env:
-            run: python .github/ci/fetch_official_source.py verify
+        run: python .github/ci/fetch_official_source.py verify
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -571,7 +563,6 @@ jobs:
           fi
       - name: 验证 macOS DMG 打包
         if: steps.signing.outcome == 'skipped'
-        env:
         run: python .github/ci/build_macos.py
       - name: 构建并打包 macOS DMG 安装包
         if: steps.signing.outcome != 'skipped'
