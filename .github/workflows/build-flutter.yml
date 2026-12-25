@@ -287,7 +287,7 @@ jobs:
     if: >-
       (inputs.target_platform == 'verify-all' && github.ref == 'refs/heads/dev') ||
       inputs.target_platform == null || inputs.target_platform == 'all' || inputs.target_platform == 'ios'
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
