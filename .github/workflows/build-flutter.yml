@@ -16,6 +16,7 @@ on:
       - 'pubspec.lock'
       - '.github/ci/**'
       - '.github/workflows/build-flutter.yml'
+      - '.gitattributes'
   workflow_dispatch:
     inputs:
       publish_release:
