@@ -677,6 +677,18 @@ jobs:
             tag="v${base_version}"
           fi
 
+          # Fork 仅发布 Android / Windows：清理 Release 中任何 iOS 资产
+          if gh release view "$tag" >/dev/null 2>&1; then
+            for ios_asset in $(gh release view "$tag" --json assets --jq '.assets[].name' || true); do
+              case "$ios_asset" in
+                *-ios*)
+                  echo "清理 iOS 资产: $ios_asset"
+                  gh release delete-asset "$tag" "$ios_asset" -y || true
+                  ;;
+              esac
+            done
+          fi
+
           # 如果已存在该 Release，安全清理本次被替换平台的历史旧包（防止历史过期安装包堆积）
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "正在同步清理历史同名平台过期安装包..."
