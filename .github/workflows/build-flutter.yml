@@ -458,7 +458,7 @@ jobs:
 
   macos:
     name: macOS 平台自动化打包
-    if: false
+    if: ${{ false }}
     runs-on: ${{ inputs.macos_runner == 'macos-26-intel' && 'macos-26-intel' || 'macos-26' }}
     timeout-minutes: 60
     steps:
