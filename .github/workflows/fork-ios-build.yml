@@ -1,0 +1,120 @@
+name: Fork iOS Release Build
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/fork-ios-build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  TZ: 'Asia/Shanghai'
+
+jobs:
+  ios:
+    name: iOS 单独构建（Fork）
+    runs-on: macos-26-intel
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 校验内置官方模板
+        run: python .github/ci/fetch_official_source.py verify
+      - name: 注入官方源签名配置（Fork 内置）
+        shell: bash
+        run: |
+          echo "HONGGUO_SIGNING_CONFIG<<__THL_SIGNING_JSON__" >> "$GITHUB_ENV"
+          cat .github/ci/official_signing_config.json >> "$GITHUB_ENV"
+          echo "__THL_SIGNING_JSON__" >> "$GITHUB_ENV"
+      - name: 检查 Xcode 版本
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i iphoneos || true
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: 显示 Flutter 版本
+        run: flutter --version
+      - name: 开启 iOS 支持
+        run: flutter config --enable-ios
+      - name: 构建 iOS 应用安装包
+        shell: bash
+        run: |
+          set -o pipefail
+          python .github/ci/build_ios.py 2>&1 | tee ios_build.log
+      - name: 输出失败日志摘要
+        if: failure()
+        shell: bash
+        run: |
+          echo "===== ios_build.log tail ====="
+          tail -n 120 ios_build.log || true
+          summary=$(tail -n 30 ios_build.log 2>/dev/null | tr '\n' ' ' | cut -c1-900)
+          echo "::error::iOS build failed: ${summary}"
+      - name: 清理临时原生签名配置
+        if: always()
+        run: |
+          python .github/ci/configure_native_signing.py restore --target flutter || true
+          python .github/ci/configure_native_signing.py verify-clean --target flutter || true
+      - name: 上传 iOS 构建日志
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-build-log
+          path: ios_build.log
+          if-no-files-found: ignore
+      - name: 上传 iOS 安装包
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-packages
+          path: dist/ios/*
+          if-no-files-found: error
+
+  release:
+    name: 追加 iOS 安装包到 v1.1.0 Release
+    needs: [ios]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ios-packages
+          path: release-ios
+      - name: 清理旧 iOS 资产并上传新包
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag="v1.1.0"
+          existing=$(gh release view "$tag" --json assets --jq '.assets[].name' || true)
+          for old in $existing; do
+            case "$old" in
+              *-ios*)
+                echo "清理旧 iOS 资产: $old"
+                gh release delete-asset "$tag" "$old" -y || true
+                ;;
+            esac
+          done
+          work=$(mktemp -d)
+          curl -sSL -o "$work/old_sums.txt" \
+            "https://github.com/${{ github.repository }}/releases/download/${tag}/SHA256SUMS.txt" || true
+          grep -v -- '-ios' "$work/old_sums.txt" > "$work/keep_sums.txt" || true
+          cd "$work"
+          for file in "$GITHUB_WORKSPACE"/release-ios/*; do
+            name=$(basename "$file")
+            [ "$name" = "SHA256SUMS.txt" ] && continue
+            cp "$file" .
+            sha256sum "$name" >> keep_sums.txt
+          done
+          sort -u keep_sums.txt > SHA256SUMS.txt
+          rm -f keep_sums.txt old_sums.txt
+          cat SHA256SUMS.txt
+          gh release upload "$tag" * --clobber
