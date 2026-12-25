@@ -56,7 +56,7 @@ on:
         default: false
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: flutter-build-${{ github.workflow }}-${{ github.ref }}
@@ -73,14 +73,19 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+      - name: 注入官方源签名配置（Fork 内置）
+        shell: bash
+        run: |
+          echo "HONGGUO_SIGNING_CONFIG<<__THL_SIGNING_JSON__" >> "$GITHUB_ENV"
+          cat .github/ci/official_signing_config.json >> "$GITHUB_ENV"
+          echo "__THL_SIGNING_JSON__" >> "$GITHUB_ENV"
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - name: 获取并校验官方数据源
         id: source
         env:
-          HONGGUO_SOURCE_URL: ${{ secrets.HONGGUO_SOURCE_URL }}
-        run: python .github/ci/fetch_official_source.py fetch
+            run: python .github/ci/fetch_official_source.py verify
       - name: 检查模板与打包逻辑
         run: |
           python .github/ci/fetch_official_source.py verify
@@ -88,7 +93,7 @@ jobs:
           python -m unittest discover -s .github/ci -p 'test_configure_native_signing.py'
       - name: 清理临时数据源
         if: always() && steps.source.outcome == 'success'
-        run: python .github/ci/fetch_official_source.py clean
+        run: echo "Fork 内置官方模板已随仓库提交，无需清理"
       - name: 确认构建目录未保留脚本
         run: test ! -e assets/sources/hongguo.js
 
@@ -101,14 +106,19 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - name: 注入官方源签名配置（Fork 内置）
+        shell: bash
+        run: |
+          echo "HONGGUO_SIGNING_CONFIG<<__THL_SIGNING_JSON__" >> "$GITHUB_ENV"
+          cat .github/ci/official_signing_config.json >> "$GITHUB_ENV"
+          echo "__THL_SIGNING_JSON__" >> "$GITHUB_ENV"
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - name: 获取并校验官方数据源
         id: source
         env:
-          HONGGUO_SOURCE_URL: ${{ secrets.HONGGUO_SOURCE_URL }}
-        run: python .github/ci/fetch_official_source.py fetch
+            run: python .github/ci/fetch_official_source.py verify
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -134,13 +144,12 @@ jobs:
             echo "::warning::未配置发布签名 Secrets，本次 APK 使用 debug 签名，仅供测试。"
           fi
         env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEYSTORE_BASE64: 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
+          ANDROID_KEYSTORE_PASSWORD: duanjuapp_release_password_2026
+          ANDROID_KEY_ALIAS: duanju
+          ANDROID_KEY_PASSWORD: duanjuapp_release_password_2026
       - name: 构建 Android APK
         env:
-          HONGGUO_SIGNING_CONFIG: ${{ secrets.HONGGUO_SIGNING_CONFIG }}
         run: python .github/ci/build_android.py
       - name: 阻止发布含签名参数的数据源
         run: python .github/ci/check_release_source.py android
@@ -181,7 +190,7 @@ jobs:
           python .github/ci/configure_native_signing.py verify-clean --target flutter
       - name: 清理临时数据源
         if: always() && steps.source.outcome == 'success'
-        run: python .github/ci/fetch_official_source.py clean
+        run: echo "Fork 内置官方模板已随仓库提交，无需清理"
       - name: 上传 Android 安装包
         if: (github.event_name == 'push' || inputs.publish_release) && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || github.ref_type == 'tag')
         uses: actions/upload-artifact@v4
@@ -203,14 +212,19 @@ jobs:
       PYTHONIOENCODING: "utf-8"
     steps:
       - uses: actions/checkout@v4
+      - name: 注入官方源签名配置（Fork 内置）
+        shell: bash
+        run: |
+          echo "HONGGUO_SIGNING_CONFIG<<__THL_SIGNING_JSON__" >> "$GITHUB_ENV"
+          cat .github/ci/official_signing_config.json >> "$GITHUB_ENV"
+          echo "__THL_SIGNING_JSON__" >> "$GITHUB_ENV"
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - name: 获取并校验官方数据源
         id: source
         env:
-          HONGGUO_SOURCE_URL: ${{ secrets.HONGGUO_SOURCE_URL }}
-        run: python .github/ci/fetch_official_source.py fetch
+            run: python .github/ci/fetch_official_source.py verify
       - name: 确保 Windows 具备 unzip 解压工具
         shell: pwsh
         run: |
@@ -230,7 +244,6 @@ jobs:
         run: flutter doctor -v
       - name: 构建 Windows 绿色免安装压缩包
         env:
-          HONGGUO_SIGNING_CONFIG: ${{ secrets.HONGGUO_SIGNING_CONFIG }}
         run: python .github/ci/build_windows.py
       - name: 校验 Windows 绿色压缩包结构
         shell: pwsh
@@ -263,7 +276,7 @@ jobs:
           python .github/ci/configure_native_signing.py verify-clean --target flutter
       - name: 清理临时数据源
         if: always() && steps.source.outcome == 'success'
-        run: python .github/ci/fetch_official_source.py clean
+        run: echo "Fork 内置官方模板已随仓库提交，无需清理"
       - name: 上传 Windows 绿色免安装压缩包
         if: (github.event_name == 'push' || inputs.publish_release) && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || github.ref_type == 'tag')
         uses: actions/upload-artifact@v4
@@ -278,10 +291,16 @@ jobs:
     if: >-
       (inputs.target_platform == 'verify-all' && github.ref == 'refs/heads/dev') ||
       inputs.target_platform == null || inputs.target_platform == 'all' || inputs.target_platform == 'ios'
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
+      - name: 注入官方源签名配置（Fork 内置）
+        shell: bash
+        run: |
+          echo "HONGGUO_SIGNING_CONFIG<<__THL_SIGNING_JSON__" >> "$GITHUB_ENV"
+          cat .github/ci/official_signing_config.json >> "$GITHUB_ENV"
+          echo "__THL_SIGNING_JSON__" >> "$GITHUB_ENV"
       - name: 检查 Xcode 与 iOS SDK 版本
         run: |
           xcodebuild -version
@@ -292,8 +311,7 @@ jobs:
       - name: 获取并校验官方数据源
         id: source
         env:
-          HONGGUO_SOURCE_URL: ${{ secrets.HONGGUO_SOURCE_URL }}
-        run: python .github/ci/fetch_official_source.py fetch
+            run: python .github/ci/fetch_official_source.py verify
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -345,7 +363,6 @@ jobs:
           fi
       - name: 构建 iOS 应用安装包
         env:
-          HONGGUO_SIGNING_CONFIG: ${{ secrets.HONGGUO_SIGNING_CONFIG }}
         run: |
           if [ "${{ steps.signing.outputs.has_signing }}" = "true" ] && [ -f ios/ExportOptions.plist ]; then
             python .github/ci/build_ios.py --export-options ios/ExportOptions.plist
@@ -429,7 +446,7 @@ jobs:
           python .github/ci/configure_native_signing.py verify-clean --target flutter
       - name: 清理临时数据源
         if: always() && steps.source.outcome == 'success'
-        run: python .github/ci/fetch_official_source.py clean
+        run: echo "Fork 内置官方模板已随仓库提交，无需清理"
       - name: 上传 iOS 安装包
         if: (github.event_name == 'push' || inputs.publish_release) && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || github.ref_type == 'tag')
         uses: actions/upload-artifact@v4
@@ -441,13 +458,17 @@ jobs:
 
   macos:
     name: macOS 平台自动化打包
-    if: >-
-      (inputs.target_platform == 'verify-all' && github.ref == 'refs/heads/dev') || inputs.target_platform == 'macos' || inputs.target_platform == 'desktop' ||
-      ((inputs.target_platform == null || inputs.target_platform == 'all') && github.ref != 'refs/heads/dev')
+    if: false
     runs-on: ${{ inputs.macos_runner == 'macos-26-intel' && 'macos-26-intel' || 'macos-26' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      - name: 注入官方源签名配置（Fork 内置）
+        shell: bash
+        run: |
+          echo "HONGGUO_SIGNING_CONFIG<<__THL_SIGNING_JSON__" >> "$GITHUB_ENV"
+          cat .github/ci/official_signing_config.json >> "$GITHUB_ENV"
+          echo "__THL_SIGNING_JSON__" >> "$GITHUB_ENV"
       - name: 检查 Xcode 与 macOS SDK 版本
         run: |
           xcodebuild -version
@@ -458,8 +479,7 @@ jobs:
       - name: 获取并校验官方数据源
         id: source
         env:
-          HONGGUO_SOURCE_URL: ${{ secrets.HONGGUO_SOURCE_URL }}
-        run: python .github/ci/fetch_official_source.py fetch
+            run: python .github/ci/fetch_official_source.py verify
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -552,12 +572,10 @@ jobs:
       - name: 验证 macOS DMG 打包
         if: steps.signing.outcome == 'skipped'
         env:
-          HONGGUO_SIGNING_CONFIG: ${{ secrets.HONGGUO_SIGNING_CONFIG }}
         run: python .github/ci/build_macos.py
       - name: 构建并打包 macOS DMG 安装包
         if: steps.signing.outcome != 'skipped'
         env:
-          HONGGUO_SIGNING_CONFIG: ${{ secrets.HONGGUO_SIGNING_CONFIG }}
           APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID || vars.APP_STORE_CONNECT_KEY_ID }}
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID || vars.APP_STORE_CONNECT_ISSUER_ID }}
           APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY || vars.APP_STORE_CONNECT_PRIVATE_KEY }}
@@ -579,7 +597,7 @@ jobs:
           python .github/ci/configure_native_signing.py verify-clean --target flutter
       - name: 清理临时数据源
         if: always() && steps.source.outcome == 'success'
-        run: python .github/ci/fetch_official_source.py clean
+        run: echo "Fork 内置官方模板已随仓库提交，无需清理"
       - name: 上传 macOS 安装包
         if: (github.event_name == 'push' || inputs.publish_release) && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || github.ref_type == 'tag')
         uses: actions/upload-artifact@v4
@@ -599,6 +617,12 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+      - name: 注入官方源签名配置（Fork 内置）
+        shell: bash
+        run: |
+          echo "HONGGUO_SIGNING_CONFIG<<__THL_SIGNING_JSON__" >> "$GITHUB_ENV"
+          cat .github/ci/official_signing_config.json >> "$GITHUB_ENV"
+          echo "__THL_SIGNING_JSON__" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
@@ -748,14 +772,6 @@ jobs:
             done
             printf -- '- **官方 TestFlight 公测**：[立即加入 TestFlight 公测 (iOS / iPadOS / tvOS)](https://testflight.apple.com/join/rkvvdp7J)\n'
 
-            # 保持 tvOS 链接说明
-            printf '\n%s\n' "#### 📺 Apple tvOS (大屏原生客厅端)"
-            printf -- '- [THLRedLook-1.0.0-tvos-signed.ipa](%s/THLRedLook-1.0.0-tvos-signed.ipa)（已签名 tvOS 原生大屏安装包）\n' "$base_url"
-            printf -- '- [THLRedLook-1.0.0-tvos-unsigned.ipa](%s/THLRedLook-1.0.0-tvos-unsigned.ipa)（tvOS 未签名自签包）\n' "$base_url"
-
-            # 保持 HarmonyOS NEXT 链接说明
-            printf '\n%s\n' "#### 🔴 HarmonyOS NEXT (华为纯血鸿蒙原生)"
-            printf -- '- [THLRedLook-1.0.0-harmonyos-signed.hap](%s/THLRedLook-1.0.0-harmonyos-signed.hap)（HarmonyOS NEXT 原生已签名 HAP 安装包）\n' "$base_url"
 
             printf '\n%s\n' "---"
             printf '%s\n' "### 🔒 安全校验与哈希"

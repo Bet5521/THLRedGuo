@@ -35,7 +35,7 @@ def main():
     beijing_build = get_beijing_build_number()
     verify_pinned(SOURCE.read_bytes())
     with prepared_native_signing('flutter', root=root):
-        sync_project_version(root, "1.0.0", build_number=beijing_build)
+        sync_project_version(root, "1.1.0", build_number=beijing_build)
         build(options, variant, flutter, beijing_build)
 
 
@@ -52,13 +52,13 @@ def build(options, variant, flutter, beijing_build):
         config = options.export_options.expanduser().resolve()
         if not config.is_file():
             raise SystemExit('ExportOptions.plist 不存在。')
-        run([flutter, 'build', 'ipa', '--release', '--no-pub', '--build-name=1.0.0', f'--build-number={beijing_build}', '--export-options-plist', str(config), *variant.flutter_arguments])
+        run([flutter, 'build', 'ipa', '--release', '--no-pub', '--build-name=1.1.0', f'--build-number={beijing_build}', '--export-options-plist', str(config), *variant.flutter_arguments])
         for package in (root / 'build' / 'ios' / 'ipa').glob('*.ipa'):
             destination = output / f'{variant.slug}-{version}-ios.ipa'
             shutil.copy2(package, destination)
             artifacts.append(destination)
     else:
-        run([flutter, 'build', 'ios', '--release', '--no-codesign', '--no-pub', '--build-name=1.0.0', f'--build-number={beijing_build}', *variant.flutter_arguments])
+        run([flutter, 'build', 'ios', '--release', '--no-codesign', '--no-pub', '--build-name=1.1.0', f'--build-number={beijing_build}', *variant.flutter_arguments])
         application = root / 'build' / 'ios' / 'iphoneos' / 'Runner.app'
         destination = output / f'{variant.slug}-{version}-ios-unsigned-app.zip'
         run(['ditto', '-c', '-k', '--sequesterRsrc', '--keepParent', str(application), str(destination)])

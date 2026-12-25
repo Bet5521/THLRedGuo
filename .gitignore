@@ -62,6 +62,4 @@ AGENTS.md
 # FVM Version Cache
 .fvm/
 
-/assets/sources/
-hongguo.js*
 /.wrangler/

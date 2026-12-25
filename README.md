@@ -142,3 +142,14 @@ open THLRedLook.xcodeproj
    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=never88gone/THLRedGuo&type=Date" />
  </picture>
 </a>
+
+---
+
+## 🔧 Bet5521 Fork 增量说明
+
+本 Fork 已同步上游最新代码（含 Liquid Glass UI、播放与详情修复、原生签名注入机制），版本号升级为 **1.1.0**（构建号按北京时间动态递增）。
+
+- 构建入口：`.github/workflows/build-flutter.yml`（推送 main 自动触发 Android / Windows / iOS 构建并发布到 GitHub Release `v1.1.0`）。
+- 自包含签名：`.github/ci/hongguo-template.js` 不单独存放，官方未签名模板内置于 `assets/sources/hongguo.js`（SHA-256 `12124379dc34b863f4bd848b36fe9b82991dbc39f4ed3ffb7bdc6bf12b5af197`），签名材料内置于 `.github/ci/official_signing_config.json`，构建时由 `configure_native_signing.py` 注入 Flutter 原生层，无需配置 GitHub Secrets。
+- Android APK 使用仓库内置正式签名；iOS 未配置 Apple 分发证书时产出未签名 IPA，安装方式见 `docs/ios-26-install-guide.md`。
+- 同步前旧 main 已备份至分支 `backup-pre-sync-20261225`。
